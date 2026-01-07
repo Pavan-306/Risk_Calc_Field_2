@@ -26,12 +26,23 @@ def add_fields_to_form(
     exclude_labels=None,
     readonly=False,
 ):
+    """
+    role = None   -> START FORM (ONLY Risk Representative fields)
+    role = value  -> APPROVAL STAGE (ONLY that role fields)
+    """
+
     initial_map = initial_map or {}
     exclude_labels = exclude_labels or set()
 
-    qs = form_obj.fields.all()
-    if role:
-        qs = qs.filter(role=role)
+    # -------------------------------------------------
+    # 🔐 FIELD VISIBILITY LOGIC (CORE FIX)
+    # -------------------------------------------------
+    if role is None:
+        # Start form → ONLY Risk Representative fields
+        qs = form_obj.fields.filter(role=FormField.ROLE_USER)
+    else:
+        # Approval stage → ONLY current role fields
+        qs = form_obj.fields.filter(role=role)
 
     for ff in qs:
         if ff.hidden or ff.label in exclude_labels:
@@ -46,15 +57,14 @@ def add_fields_to_form(
         )
 
         required = bool(ff.required) and not readonly
-        
         label = ff.label.strip() if ff.label and ff.label.strip() else "Attachment"
-        
+
         kwargs = dict(
-        label=label,
-        required=required,
-        help_text=ff.help_text,
-        initial=init,
-    )
+            label=label,
+            required=required,
+            help_text=ff.help_text,
+            initial=init,
+        )
 
         if ff.regex:
             kwargs["validators"] = [RegexValidator(ff.regex)]
@@ -96,7 +106,7 @@ def add_fields_to_form(
             field.widget.attrs["disabled"] = True
             field.widget.attrs["data-calculated"] = "true"
 
-            # hidden POST-safe mirror field
+            # Hidden POST-safe mirror field
             django_form.fields[f"{key}__hidden"] = forms.CharField(
                 required=False,
                 initial=init,
@@ -109,7 +119,7 @@ def add_fields_to_form(
 
 
 # -------------------------------------------------
-# APPROVAL FORM (🔥 THIS WAS MISSING)
+# APPROVAL FORM
 # -------------------------------------------------
 class ApprovalForm(forms.ModelForm):
     class Meta:
